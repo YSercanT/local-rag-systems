@@ -58,7 +58,6 @@ Put documents in `data/` or upload them from the sidebar, select them, click **l
 
 ## Known limitations
 
-- DOCX / Excel loading needs extra packages that are not yet in `requirements.txt`.
 - Loading the same document twice stores duplicate chunks.
 - The current re-ranker is English-only, so re-ranking on non-English text is weak.
 - Graph RAG builds its graph on the first question (one LLM call per chunk), which is slow for large documents.
