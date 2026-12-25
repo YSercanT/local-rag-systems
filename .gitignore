@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Kullanıcı verileri ve üretilen dosyalar
+data/
+vector_db/
+*.sqlite3
+
+# Ortam / gizli bilgiler
+.env
+.env.*
+
+# Kişisel notlar (README hariç tüm .md dosyaları)
+*.md
+!README.md
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
