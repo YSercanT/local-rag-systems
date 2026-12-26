@@ -53,7 +53,7 @@ with st.sidebar:
 
     # Yeni dosya yükleme
     st.subheader("Yeni Belge Yukle")
-    uploaded_file = st.file_uploader("Belge Yukleyin", type=["pdf", "docx", "xlsx", "xls", "csv", "txt"])
+    uploaded_file = st.file_uploader("Belge Yukleyin", type=["pdf", "docx", "xlsx", "xls", "csv", "txt","md"])
 
     if uploaded_file:
         file_path = f"data/{uploaded_file.name}"
@@ -67,18 +67,32 @@ with st.sidebar:
         with st.spinner("Belgeler isleniyor..."):
             all_chunks = []
             all_page_contents = []
+            loaded = 0
             for file_path in selected_files:
-                chunks = load_and_chunk_file(file_path)
+                try:
+                    chunks = load_and_chunk_file(file_path)
+                except ValueError as e:
+                    st.warning(f"{os.path.basename(file_path)}: {e}")
+                    continue
+
+                if not chunks:
+                    st.warning(f"{os.path.basename(file_path)}: dosya boş, atlandı")
+                    continue
+
                 all_chunks.extend(chunks)
                 all_page_contents.extend([doc.page_content for doc in chunks])
+                loaded += 1
 
-            save_chunks_to_vector_db(all_chunks, embeddings)
-            load_vector_db.clear()
+            if not all_chunks:
+                st.error("Yüklenecek içerik bulunamadı.")
+            else:
+                save_chunks_to_vector_db(all_chunks, embeddings)
+                load_vector_db.clear()
 
-            st.session_state["chunks"] = all_page_contents
-            st.session_state["db_ready"] = True
-            st.session_state.pop("graph_rag_engine", None)
-            st.success(f"{len(selected_files)} belge yuklendi")
+                st.session_state["chunks"] = all_page_contents
+                st.session_state["db_ready"] = True
+                st.session_state.pop("graph_rag_engine", None)
+                st.success(f"{loaded} belge yuklendi")
 
     st.divider()
 

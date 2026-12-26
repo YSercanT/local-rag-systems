@@ -23,7 +23,7 @@ All strategies share one interface (`BaseRAG`: `retrieve` → `generate` → `ru
 - **Vector store:** Chroma
 - **Knowledge graph:** NetworkX
 - **UI:** Streamlit
-- **Document formats:** PDF, DOCX, TXT, CSV, XLSX
+- **Document formats:** PDF, DOCX, TXT, Markdown (split by headings), CSV, XLSX
 
 ## Project structure
 
