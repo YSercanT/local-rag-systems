@@ -58,13 +58,12 @@ Put documents in `data/` or upload them from the sidebar, select them, click **l
 
 ## Known limitations
 
-- Loading the same document twice stores duplicate chunks.
 - The current re-ranker is English-only, so re-ranking on non-English text is weak.
 - Graph RAG builds its graph on the first question (one LLM call per chunk), which is slow for large documents.
 
 ## Roadmap
 
-- [ ] Fix ingestion bugs (missing dependencies, empty / unsupported files, duplicate chunks)
+- [x] Fix ingestion bugs (missing dependencies, empty / unsupported files, duplicate chunks)
 - [ ] Pluggable LLM backends: Ollama (Llama 3, Qwen3 8B), Groq, OpenRouter
 - [ ] Multilingual embeddings (bge-m3) and re-ranker (bge-reranker-v2-m3)
 - [ ] Pipeline tracing: record every step, its timing and scores

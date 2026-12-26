@@ -1,3 +1,5 @@
+import hashlib
+
 from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader, UnstructuredExcelLoader, CSVLoader, TextLoader
 from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
@@ -49,13 +51,31 @@ def load_and_chunk_file(file_path):
         return docs  # her satır zaten bir Document sayılır
     raise ValueError(f"Desteklenmeyen dosya türü: .{ext}")
 
+def chunk_id(doc):
+    """Parçanın kaynağı ve içeriğinden sabit bir kimlik üretir.
+
+    Aynı dosyanın aynı parçası her yüklemede aynı ID'yi alır. Chroma kayıt
+    sırasında 'upsert' kullandığı için bu ID ile gelen parça yeni kayıt
+    açmaz, mevcut kaydın üzerine yazılır. Böylece tekrar yükleme kopya üretmez.
+    """
+    source = str(doc.metadata.get("source", ""))
+    page = str(doc.metadata.get("page", ""))
+    key = f"{source}|{page}|{doc.page_content}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
 def save_chunks_to_vector_db(chunks, embeddings, db_path="./vector_db"):
-    # Çevirici
+    # Aynı yükleme içindeki birebir aynı parçaları ayıkla
+    # (Chroma tek bir istekte aynı ID'nin iki kez gelmesine izin vermez)
+    unique = {}
+    for doc in chunks:
+        unique.setdefault(chunk_id(doc), doc)
 
     # Database Oluşturma ve kayıt işlemi
-    vector_db =Chroma.from_documents(embedding = embeddings,
-                                     documents= chunks,
-                                     persist_directory=db_path)
-
-
+    vector_db = Chroma.from_documents(
+        documents=list(unique.values()),
+        ids=list(unique.keys()),
+        embedding=embeddings,
+        persist_directory=db_path,
+    )
     return vector_db
