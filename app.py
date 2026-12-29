@@ -1,12 +1,12 @@
 import streamlit as st
 import os
-import shutil
-from langchain_ollama import OllamaLLM
 from langchain_chroma import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
+
+import config
 
 # Modül içe aktarmaları
 from src.data_ingestion import load_and_chunk_file, save_chunks_to_vector_db
+from src.llm import available_llms, get_embeddings, get_llm
 from src.strategies.NaiveRAG import NaiveRAG
 from src.strategies.AdvancedRAG import AdvancedRAG
 from src.strategies.AgenticRAG import AgenticRAG
@@ -16,18 +16,27 @@ from src.strategies.GraphRAG import GraphRAG
 st.set_page_config(page_title="Yerel RAG Sistemi", layout="wide")
 st.title("Coklu Mimari Yerel RAG Paneli")
 
-@st.cache_resource
-def load_vector_db(_embeddings):
-    return Chroma(persist_directory="./vector_db", embedding_function=_embeddings)
 
-# LLM ve Embeddings
+# Modeller her seçenek için bir kez yüklenir ve önbellekte tutulur
 @st.cache_resource
-def init_models():
-    llm = OllamaLLM(model="llama3", temperature=0.1)
-    embeddings = HuggingFaceEmbeddings(model_name="paraphrase-multilingual-MiniLM-L12-v2")
-    return llm, embeddings
+def load_llm(name):
+    return get_llm(name)
 
-llm, embeddings = init_models()
+
+@st.cache_resource
+def load_embeddings(name):
+    return get_embeddings(name)
+
+
+@st.cache_resource
+def load_vector_db(embedding_name):
+    model_id = config.EMBEDDING_MODELS[embedding_name]
+    return Chroma(
+        collection_name=config.collection_name_for(model_id),
+        persist_directory=config.VECTOR_DB_DIR,
+        embedding_function=load_embeddings(embedding_name),
+    )
+
 
 # Sidebar Yapılandırması
 with st.sidebar:
@@ -38,8 +47,32 @@ with st.sidebar:
         ["Naive RAG", "Advanced RAG", "Agentic RAG", "Graph RAG"]
     )
 
+    llm_options = available_llms()
+    if not llm_options:
+        st.error("Kullanılabilir LLM yok. Ollama'yı başlatın veya .env dosyasına bir API anahtarı ekleyin.")
+        st.stop()
+    selected_llm = st.selectbox(
+        "LLM", llm_options,
+        index=llm_options.index(config.DEFAULT_LLM) if config.DEFAULT_LLM in llm_options else 0,
+    )
+
+    embedding_options = list(config.EMBEDDING_MODELS)
+    selected_embedding = st.selectbox(
+        "Embedding modeli", embedding_options,
+        index=embedding_options.index(config.DEFAULT_EMBEDDING),
+        help="Her embedding modelinin kendi veritabanı koleksiyonu vardır. "
+             "Model değiştirince belgeleri yeniden yüklemeniz gerekir.",
+    )
+
+    llm = load_llm(selected_llm)
+    embeddings = load_embeddings(selected_embedding)
+    db = load_vector_db(selected_embedding)
+    st.caption(f"Bu koleksiyonda {db._collection.count()} chunk var.")
+    if "flash" in st.session_state:  # rerun'dan önceki işlemin sonucu
+        st.success(st.session_state.pop("flash"))
+
     st.divider()
-    os.makedirs("data", exist_ok=True)
+    os.makedirs(config.DATA_DIR, exist_ok=True)
 
     # Mevcut dosyalar
     existing_files = [f for f in os.listdir("data") if os.path.isfile(f"data/{f}")]
@@ -66,7 +99,6 @@ with st.sidebar:
     if selected_files and st.button("Secili Belgeleri Yukle"):
         with st.spinner("Belgeler isleniyor..."):
             all_chunks = []
-            all_page_contents = []
             loaded = 0
             for file_path in selected_files:
                 try:
@@ -80,32 +112,32 @@ with st.sidebar:
                     continue
 
                 all_chunks.extend(chunks)
-                all_page_contents.extend([doc.page_content for doc in chunks])
                 loaded += 1
 
             if not all_chunks:
                 st.error("Yüklenecek içerik bulunamadı.")
             else:
-                save_chunks_to_vector_db(all_chunks, embeddings)
+                save_chunks_to_vector_db(
+                    all_chunks, embeddings,
+                    collection_name=config.collection_name_for(config.EMBEDDING_MODELS[selected_embedding]),
+                )
                 load_vector_db.clear()
-
-                st.session_state["chunks"] = all_page_contents
-                st.session_state["db_ready"] = True
-                st.session_state.pop("graph_rag_engine", None)
-                st.success(f"{loaded} belge yuklendi")
+                st.session_state.pop("graph_rag_engines", None)
+                st.session_state["flash"] = f"{loaded} belge yuklendi"
+                st.rerun()  # chunk sayısı ve veritabanı bağlantısı yenilensin
 
     st.divider()
 
     # Veritabanı sıfırlama butonu
+    # Klasörü silmek yerine koleksiyonu Chroma'nın kendisine sildiriyoruz:
+    # açık bir bağlantı varken klasörü silmek veritabanını bozabiliyor.
     if st.button("Veritabanini Sifirla", type="secondary"):
-        if os.path.exists("./vector_db"):
-            shutil.rmtree("./vector_db")
+        db.delete_collection()
         load_vector_db.clear()
-        st.session_state.pop("db_ready", None)
-        st.session_state.pop("chunks", None)
-        st.session_state.pop("graph_rag_engine", None)
+        st.session_state.pop("graph_rag_engines", None)
         st.session_state["messages"] = []
-        st.success("Veritabani sifirlandi")
+        st.session_state["flash"] = "Veritabani sifirlandi"
+        st.rerun()
 
 # Chat Hafızası
 if "messages" not in st.session_state:
@@ -117,7 +149,9 @@ for message in st.session_state.messages:
 
 # Soru-Cevap Mantığı
 if query := st.chat_input("Sorunuzu buraya yazin..."):
-    if "db_ready" not in st.session_state:
+    # Durumu oturumdan değil veritabanının kendisinden okuyoruz:
+    # uygulama yeniden başlasa da diskteki belgeler kullanılabilir kalır.
+    if db._collection.count() == 0:
         st.error("Lutfen once bir belge yukleyin.")
     else:
         st.session_state.messages.append({"role": "user", "content": query})
@@ -126,8 +160,6 @@ if query := st.chat_input("Sorunuzu buraya yazin..."):
 
         with st.chat_message("assistant"):
             with st.spinner("Islem yapiliyor..."):
-                db = load_vector_db(embeddings)
-
                 if selected_strategy == "Naive RAG":
                     rag_engine = NaiveRAG(vector_store=db, llm=llm)
 
@@ -138,11 +170,15 @@ if query := st.chat_input("Sorunuzu buraya yazin..."):
                     rag_engine = AgenticRAG(vector_store=db, llm=llm)
 
                 elif selected_strategy == "Graph RAG":
-                    if "graph_rag_engine" not in st.session_state:
+                    # Graf her (LLM, embedding) ikilisi için bir kez kurulur.
+                    # Chunk'lar oturumdan değil veritabanından okunur.
+                    engines = st.session_state.setdefault("graph_rag_engines", {})
+                    key = (selected_llm, selected_embedding)
+                    if key not in engines:
                         engine = GraphRAG(vector_store=db, llm=llm)
-                        engine.build_graph(st.session_state["chunks"])
-                        st.session_state["graph_rag_engine"] = engine
-                    rag_engine = st.session_state["graph_rag_engine"]
+                        engine.build_graph(db.get(include=["documents"])["documents"])
+                        engines[key] = engine
+                    rag_engine = engines[key]
 
                 response = rag_engine.run(query)
 

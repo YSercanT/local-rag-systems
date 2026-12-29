@@ -17,8 +17,10 @@ All strategies share one interface (`BaseRAG`: `retrieve` → `generate` → `ru
 
 ## Tech stack
 
-- **LLM:** Llama 3 8B via Ollama (`langchain-ollama`)
-- **Embeddings:** `paraphrase-multilingual-MiniLM-L12-v2` (Sentence Transformers)
+- **LLMs (selectable in the UI):**
+  - Local via Ollama: Llama 3 8B, Qwen3 8B
+  - Cloud (optional, shown only when an API key is set): Groq, OpenRouter
+- **Embeddings (selectable):** BGE-M3 (1024-d, default) or `paraphrase-multilingual-MiniLM-L12-v2` (384-d); runs on GPU when available. Each embedding model gets its own Chroma collection.
 - **Re-ranker:** `cross-encoder/ms-marco-MiniLM-L-6-v2`
 - **Vector store:** Chroma
 - **Knowledge graph:** NetworkX
@@ -29,7 +31,10 @@ All strategies share one interface (`BaseRAG`: `retrieve` → `generate` → `ru
 
 ```
 app.py                     # Streamlit UI
+config.py                  # models, chunking and retrieval settings
+.env.example               # template for API keys
 src/
+  llm.py                   # provider-independent LLM / embedding factory
   data_ingestion.py        # loading, chunking, saving to Chroma
   strategies/
     base_rag.py            # abstract base class
@@ -45,11 +50,13 @@ src/
 Requirements: Python 3.10+, [Ollama](https://ollama.com) installed and running.
 
 ```bash
-ollama pull llama3
+ollama pull qwen3:8b        # and/or: ollama pull llama3
 
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+
+cp .env.example .env        # optional: add Groq / OpenRouter API keys
 
 streamlit run app.py
 ```
@@ -64,8 +71,9 @@ Put documents in `data/` or upload them from the sidebar, select them, click **l
 ## Roadmap
 
 - [x] Fix ingestion bugs (missing dependencies, empty / unsupported files, duplicate chunks)
-- [ ] Pluggable LLM backends: Ollama (Llama 3, Qwen3 8B), Groq, OpenRouter
-- [ ] Multilingual embeddings (bge-m3) and re-ranker (bge-reranker-v2-m3)
+- [x] Pluggable LLM backends: Ollama (Llama 3, Qwen3 8B), Groq, OpenRouter
+- [x] Multilingual embeddings (BGE-M3)
+- [ ] Multilingual re-ranker (bge-reranker-v2-m3)
 - [ ] Pipeline tracing: record every step, its timing and scores
 - [ ] Hybrid search (BM25 + vector, Reciprocal Rank Fusion)
 - [ ] HyDE (Hypothetical Document Embeddings)

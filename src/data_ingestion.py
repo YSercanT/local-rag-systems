@@ -4,25 +4,27 @@ from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader, Un
 from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
 
+import config
 
-def load_and_chunk_file(file_path):
+
+def load_and_chunk_file(file_path, chunk_size=config.CHUNK_SIZE, chunk_overlap=config.CHUNK_OVERLAP):
     ext = file_path.split(".")[-1].lower()
 
     if ext == "pdf":
         loader = PyPDFLoader(file_path)
         docs = loader.load()
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         return text_splitter.split_documents(docs)
 
     elif ext == "docx":
         loader = Docx2txtLoader(file_path)
         docs = loader.load()
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         return text_splitter.split_documents(docs)
     elif ext == "txt":
         loader = TextLoader(file_path, encoding="utf-8")
         docs = loader.load()
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         return text_splitter.split_documents(docs)
     elif ext == "md":
         loader = TextLoader(file_path, encoding="utf-8")
@@ -38,7 +40,7 @@ def load_and_chunk_file(file_path):
             section.metadata["source"] = file_path
 
         # 2. aşama: çok uzun bölümleri karakter bazında böl
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         return text_splitter.split_documents(sections)
     elif ext in ["xlsx", "xls"]:
         loader = UnstructuredExcelLoader(file_path)
@@ -64,7 +66,7 @@ def chunk_id(doc):
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def save_chunks_to_vector_db(chunks, embeddings, db_path="./vector_db"):
+def save_chunks_to_vector_db(chunks, embeddings, collection_name, db_path=config.VECTOR_DB_DIR):
     # Aynı yükleme içindeki birebir aynı parçaları ayıkla
     # (Chroma tek bir istekte aynı ID'nin iki kez gelmesine izin vermez)
     unique = {}
@@ -76,6 +78,7 @@ def save_chunks_to_vector_db(chunks, embeddings, db_path="./vector_db"):
         documents=list(unique.values()),
         ids=list(unique.keys()),
         embedding=embeddings,
+        collection_name=collection_name,
         persist_directory=db_path,
     )
     return vector_db

@@ -15,6 +15,7 @@ vector_db/
 # Ortam / gizli bilgiler
 .env
 .env.*
+!.env.example
 
 # Kişisel notlar (README hariç tüm .md dosyaları)
 *.md

@@ -1,8 +1,12 @@
+import config
+
 from .base_rag import BaseRAG
 
 class NaiveRAG(BaseRAG):
+    top_k = config.TOP_K  # LLM'e gönderilecek chunk sayısı
+
     def retrieve(self, query):
-        results = self.vector_store.similarity_search(query, k=6)
+        results = self.vector_store.similarity_search(query, k=self.top_k)
         return [doc.page_content for doc in results]
 
     def generate(self, query: str, context: list):
